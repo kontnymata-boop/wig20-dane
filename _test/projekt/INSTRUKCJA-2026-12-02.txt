@@ -1,0 +1,57 @@
+﻿RadMat GPW – projekt Cordova (aplikacja na Androida)
+====================================================
+Wersja aplikacji: 3.10 (plik APK: 3.10.1, kod wersji 101), id: pl.radmat.gpw
+
+CO JEST W FOLDERZE
+  config.xml        – ustawienia aplikacji (nazwa, wersja, ikony, ekran startowy)
+  package.json      – wersja platformy Android dla Cordovy (cordova-android 15.1.0)
+  www\index.html    – aplikacja (plik HTML z dopisanymi dwiema liniami dla Cordovy)
+  res\              – ikony (zwykła, adaptacyjna, monochromatyczna) i ikona ekranu startowego
+  radmat-gpw.p12    – klucz podpisu aplikacji
+  build.json        – ustawienia podpisu (klucz, hasło, budowanie pliku .apk)
+  budowanie.bat     – buduje aplikację jednym kliknięciem
+
+CO MUSI BYĆ ZAINSTALOWANE (masz już większość z wcześniejszych aplikacji)
+  1. Node.js i Cordova – najnowsza:   npm install -g cordova@latest
+  2. JDK 17 (np. Temurin) – zmienna JAVA_HOME
+  3. Android Studio + Android SDK – zmienna ANDROID_HOME
+     W Android Studio: More Actions → SDK Manager:
+       • zakładka SDK Platforms: zaznacz „Android 16.0 (API 36)”
+       • zakładka SDK Tools: zaznacz „Android SDK Build-Tools” w wersji 36
+  4. Gradle (z Chocolatey)
+
+JAK ZBUDOWAĆ
+  1. Skopiuj cały folder do C:\CordovaProjects\RadMat-GPW (poza OneDrive – OneDrive blokuje pliki
+     w trakcie budowania).
+  2. Kliknij dwukrotnie budowanie.bat.
+     Pierwszy raz potrwa kilka minut (Cordova i Gradle pobierają potrzebne pliki).
+  3. Gotowy plik RadMat-GPW.apk pojawi się w tym samym folderze – przenieś go na telefon i otwórz.
+
+  To samo ręcznie w wierszu poleceń (w folderze projektu):
+     cordova platform add android@15.1.0
+     cordova build android --release --buildConfig=build.json
+  Plik: platforms\android\app\build\outputs\apk\release\app-release.apk
+
+KLUCZ PODPISU – WAŻNE
+  Aplikacja jest podpisana tym samym kluczem co wersja budowana automatycznie na GitHubie
+  (link: https://github.com/kontnymata-boop/wig20-dane/releases/download/apk/RadMat-GPW.apk).
+  Dzięki temu Twoja kompilacja i wersja z linku instalują się jedna na drugą bez utraty portfela.
+  Nie zmieniaj pliku radmat-gpw.p12, hasła w build.json ani id pl.radmat.gpw w config.xml –
+  inaczej telefon uzna aplikację za inną i trzeba będzie odinstalować starą (portfel zniknie).
+
+NOWA WERSJA APLIKACJI
+  1. Podmień www\index.html na nowy plik HTML aplikacji i w drugiej linii sekcji <head>,
+     zaraz po  <meta charset="utf-8">  dopisz:
+       <script>window.RADMAT_APK=1</script><script src="cordova.js"></script>
+     (pierwszy skrypt włącza funkcje telefonu: przycisk wstecz, kopię portfela przez schowek,
+     informację o nowej wersji; drugi łączy stronę z Androidem).
+  2. W config.xml zwiększ version (np. 3.11.1) i android-versionCode (np. 102).
+     Kod wersji nie może być mniejszy niż w aplikacji zainstalowanej na telefonie.
+  3. Uruchom budowanie.bat.
+  Uwaga: wersje z linku GitHuba numerują się same (101, 102, 103…). Jeśli korzystasz z obu,
+  nie ustawiaj kodu dużo większego niż ostatni z GitHuba, bo kolejne wersje z linku nie zainstalują się
+  „w dół”. Najprościej: nowych wersji nie budować samemu – zrobią się same pod linkiem.
+
+PRZENIESIENIE PORTFELA Z KOMPUTERA
+  W pliku HTML na komputerze: Mój portfel → „Zapisz kopię do pliku”, prześlij plik na telefon,
+  w aplikacji: Mój portfel → „Wczytaj kopię z pliku”.

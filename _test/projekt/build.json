@@ -1,0 +1,15 @@
+{
+  "android": {
+    "release": {
+      "keystore": "radmat-gpw.p12",
+      "keystoreType": "pkcs12",
+      "storePassword": "RadMat-GPW-klucz-2026",
+      "alias": "radmat",
+      "password": "RadMat-GPW-klucz-2026",
+      "packageType": "apk"
+    },
+    "debug": {
+      "packageType": "apk"
+    }
+  }
+}
