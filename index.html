@@ -402,6 +402,8 @@ table.ichi th,table.ichi td{text-align:left;white-space:nowrap}
 .ew-now{font-size:14.5px;line-height:1.5;margin:0 0 8px;padding:8px 10px;border-radius:9px;background:var(--surface-2);border-left:4px solid var(--border)}
 .ew-now.go{border-left-color:var(--buy)}
 .ew-t td,.ew-t th{white-space:nowrap} .ew-t td.small{white-space:normal;min-width:180px}
+.apk-upd{margin:8px 0;padding:10px 12px;border-radius:10px;background:var(--surface-2);border-left:4px solid var(--accent);font-size:14.5px;line-height:1.5}
+.apk-upd a{color:var(--accent);font-weight:700}
 .linkbtn{background:none;border:0;padding:0;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit}
 @media (max-width:600px){ .ew-tiles{grid-template-columns:repeat(2,minmax(0,1fr))} .ew-tile b{font-size:19px} .ew-cards{grid-template-columns:minmax(0,1fr)} .ew-order{grid-template-columns:minmax(0,1fr) minmax(0,1fr)} .ew-order>div:last-child{grid-column:1/-1} .ew-ybars{gap:3px} .ew-yb b{font-size:10px} .ew-yb span{font-size:10px} }
 .chg-h{font-size:14px;margin:0 0 6px;line-height:1.4}
@@ -540,6 +542,7 @@ table.ichi th,table.ichi td{text-align:left;white-space:nowrap}
   <div id="viewIx" hidden></div>
   <div id="viewEw" hidden></div>
   <div id="viewSig">
+  <div id="apkUpd" class="apk-upd" role="status" hidden></div>
   <section class="card notice" id="notice" hidden></section>
   <div id="hzSig"></div>
   <section class="card market" id="market" hidden></section>
@@ -597,8 +600,11 @@ table.ichi th,table.ichi td{text-align:left;white-space:nowrap}
 /* =========================================================================
    RadMat · Sygnały GPW – analiza techniczna wszystkich spółek rynku głównego GPW
    ========================================================================= */
-const APP_VERSION = '3.9 (25.11.2026)';
+const APP_VERSION = '3.10 (02.12.2026)';
 const DEFAULT_FEED = 'https://raw.githubusercontent.com/kontnymata-boop/wig20-dane/data/';
+const IS_APK=!!window.RADMAT_APK;      // ustawiane przy budowaniu aplikacji na Androida
+const APK_URL='https://github.com/kontnymata-boop/wig20-dane/releases/download/apk/RadMat-GPW.apk';
+const verNum=v=>{ const m=String(v||'').match(/(\d+)\.(\d+)(?:\.(\d+))?/); return m?(+m[1])*1e6+(+m[2])*1e3+(+(m[3]||0)):0; };
 const LS_SET='radmat_gpw_settings_v2', LS_SUM='radmat_gpw_summary_v2', LS_D='radmat_gpw_d_', LS_DIDX='radmat_gpw_didx', LS_META='radmat_gpw_meta_v2', LS_WATCH='radmat_gpw_watch';
 const DEFAULT_SETTINGS = {profile:'sredni', fee:0.3, autoRefresh:true, closedOnly:true, theme:'auto', showBB:false, chartMode:'ichimoku', tf:'D', feed:'', ntPopup:true, ntSound:false, v:2};
 const INDEX_DEF = {t:'WIG20', isIndex:true};
@@ -1085,6 +1091,7 @@ function applyTheme(){
   const t=state.settings.theme;
   const dark = t==='dark' || (t==='auto' && window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.setAttribute('data-theme', dark?'dark':'light');
+  try{ if(window.statusbar&&typeof window.statusbar.setBackgroundColor==='function') window.statusbar.setBackgroundColor(getComputedStyle(document.documentElement).getPropertyValue('--page').trim()||(dark?'#0d0d0d':'#f9f9f7')); }catch(e){}
 }
 const feedBase=()=>{ let u=(state.settings.feed||DEFAULT_FEED).trim(); return u.endsWith('/')?u:u+'/'; };
 const minuteTag=()=>'t='+Math.floor(Date.now()/60000);
@@ -1108,7 +1115,8 @@ async function fetchSummary(){
 function applySummary(j,flash){
   const old=state.sum; const m={};
   for(const it of j.items){ m[it.t]=it; if(flash && old[it.t] && (old[it.t].c!==it.c || (old[it.t].live&&old[it.t].live.p)!==(it.live&&it.live.p))) state.flash.add(it.t); }
-  state.sum=m; state.sumMeta={updated:j.updated, mode:j.mode, count:j.count, dv:!!j.dv};
+  state.sum=m; state.sumMeta={updated:j.updated, mode:j.mode, count:j.count, dv:!!j.dv, appv:j.appv||null};
+  apkUpdCheck();
 }
 function lsIndex(){ return store.get(LS_DIDX,[]); }
 function cacheDaily(t,x){
@@ -1160,6 +1168,15 @@ function scheduleRender(){ if(renderTimer) return; renderTimer=setTimeout(()=>{ 
 function setRefreshBtn(busy){ const b=$('#btnRefresh'); b.classList.toggle('busy',!!busy); $('#btnRefreshTxt').textContent = busy?'Aktualizuję…':'Aktualizuj'; }
 function showNotice(html){ const n=$('#notice'); n.innerHTML=html+'<div class="inline" style="margin-top:8px"><button class="btn sm" type="button" id="btnNoticeClose">Zamknij</button></div>'; n.hidden=false; $('#btnNoticeClose').onclick=()=>{ n.hidden=true; }; }
 function hideNotice(){ $('#notice').hidden=true; }
+// aplikacja na Androida: informacja o nowszej wersji (robot zapisuje wersję aplikacji w summary.json)
+function apkUpdCheck(){
+  const el=$('#apkUpd'); if(!el) return;
+  const nv=state.sumMeta&&state.sumMeta.appv;
+  const show=IS_APK&&nv&&verNum(nv)>verNum(APP_VERSION)&&store.get('radmat_gpw_apk_pomin','')!==nv;
+  el.hidden=!show; if(!show) return;
+  el.innerHTML=`<b>Jest nowa wersja aplikacji (${esc(nv)})</b> – masz ${esc(APP_VERSION.split(' ')[0])}. <a href="${APK_URL}" target="_blank" rel="noopener">Pobierz i zainstaluj</a> – portfel i ustawienia zostaną zachowane. <button class="linkbtn" type="button" id="apkSkip">Nie teraz</button>`;
+  $('#apkSkip').onclick=()=>{ store.set('radmat_gpw_apk_pomin',nv); el.hidden=true; };
+}
 function failFeed(msg,auto){
   setStatus('err','Nie udało się pobrać notowań – pokazuję ostatnie zapisane dane.');
   showNotice(`<b>Nie udało się pobrać notowań.</b><br>Sprawdź połączenie z internetem i naciśnij <b>Aktualizuj</b> ponownie za chwilę.<details style="margin-top:6px"><summary class="small">Szczegóły techniczne</summary><div class="small">${esc(msg)}</div></details>`);
@@ -2462,7 +2479,7 @@ function renderPf(){
   const backup = `
     <section class="card pf-backup"><h3 class="sec">Kopia portfela</h3>
       <p class="small">Portfel jest zapisany tylko w tej przeglądarce. Zapisz kopię do pliku, żeby go nie stracić albo przenieść na inne urządzenie.</p>
-      <div class="pf-actions"><button class="btn" id="pfExport">⬇ Zapisz kopię do pliku</button><label class="btn" for="pfImport">⬆ Wczytaj kopię z pliku</label><input type="file" id="pfImport" accept=".json,application/json" hidden></div>
+      <div class="pf-actions"><button class="btn" id="pfExport">${IS_APK?'📋 Kopiuj kopię do schowka':'⬇ Zapisz kopię do pliku'}</button><label class="btn" for="pfImport">⬆ Wczytaj kopię z pliku</label><input type="file" id="pfImport" accept=".json,application/json,text/plain" hidden><button class="btn" type="button" id="pfPaste">📋 Wklej kopię</button></div>
       ${pfSnapUI()}
     </section>`;
   el.innerHTML = (rows.length?horizonBarHTML('Wskazówki trzymaj / sprzedaj, stopy i cele'):'') + sum + (rows.length?pfChgCardHTML():'') + (rows.length?pfHistCardHTML():'') + (rows.length?`<div class="pf-cards">${cards}</div>`:'') + pfStructHTML(rows,tot) + form + hist + backup +
@@ -2548,6 +2565,7 @@ function pfBind(){
   $('#pfExport').onclick=pfExport;
   if($('#pfNtOpen')) $('#pfNtOpen').onclick=e=>{ e.preventDefault(); openNotes(); };
   $('#pfImport').onchange=pfImport;
+  if($('#pfPaste')) $('#pfPaste').onclick=pfPasteDlg;
 }
 async function pfPriceOn(t,iso){
   const it=state.sum[t]; if(!it) return {err:'Nie znam tej spółki.'};
@@ -2622,21 +2640,40 @@ function pfAct(act,id){
 function pfScrollForm(){ const e=$('#pfForm'); if(e) e.scrollIntoView({behavior:'smooth',block:'start'}); }
 function pfExport(){
   const data=JSON.stringify({app:'RadMat Sygnały GPW – portfel', saved:new Date().toISOString(), portfel:state.pf},null,1);
+  if(IS_APK){                         // w aplikacji na Androida pobieranie plików nie działa – kopia trafia do schowka
+    const done=()=>toastPf('Skopiowałem kopię portfela do schowka. Wklej ją do notatki albo e-maila do siebie – wczytasz ją przyciskiem „Wklej kopię”.');
+    const fallback=()=>{ const ta=document.createElement('textarea'); ta.value=data; ta.style.position='fixed'; ta.style.opacity='0'; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); done(); }catch(e){ toastPf('Nie udało się skopiować kopii.'); } ta.remove(); };
+    if(navigator.clipboard&&navigator.clipboard.writeText) navigator.clipboard.writeText(data).then(done,fallback); else fallback();
+    return;
+  }
   const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([data],{type:'application/json'})); a.download=`portfel-radmat-${todayISO()}.json`;
   document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },500);
   toastPf('Zapisano kopię portfela do pliku.');
 }
+function pfImportText(txt){
+  try{
+    const j=JSON.parse(String(txt).trim()), pf=j.portfel||j;
+    if(!pf||!Array.isArray(pf.pos)) throw new Error('to nie jest kopia portfela');
+    const pos=pf.pos.filter(p=>p&&p.t&&p.q>0&&p.cost>0).map(p=>({id:p.id||pfId(), t:String(p.t).toUpperCase(), n:p.n||p.t, q:Number(p.q), cost:Number(p.cost), d:p.d||null, lp:p.lp??null}));
+    state.pf={v:1,pos,hist:Array.isArray(pf.hist)?pf.hist:[]}; pfSave(); renderPf(); renderTabs();
+    toastPf(`Wczytano portfel: ${pos.length} ${pos.length===1?'spółka':'spółek'}.`); return true;
+  }catch(err){ toastPf('Nie udało się wczytać kopii: '+err.message); return false; }
+}
 function pfImport(e){
   const file=e.target.files&&e.target.files[0]; if(!file) return;
   const rd=new FileReader();
-  rd.onload=()=>{ try{
-      const j=JSON.parse(rd.result), pf=j.portfel||j;
-      if(!pf||!Array.isArray(pf.pos)) throw new Error('to nie jest kopia portfela');
-      const pos=pf.pos.filter(p=>p&&p.t&&p.q>0&&p.cost>0).map(p=>({id:p.id||pfId(), t:String(p.t).toUpperCase(), n:p.n||p.t, q:Number(p.q), cost:Number(p.cost), d:p.d||null, lp:p.lp??null}));
-      state.pf={v:1,pos,hist:Array.isArray(pf.hist)?pf.hist:[]}; pfSave(); renderPf(); renderTabs();
-      toastPf(`Wczytano portfel: ${pos.length} ${pos.length===1?'spółka':'spółek'}.`);
-    }catch(err){ toastPf('Nie udało się wczytać pliku: '+err.message); } };
+  rd.onload=()=>{ pfImportText(rd.result); e.target.value=''; };
   rd.readAsText(file);
+}
+function pfPasteDlg(){
+  let d=$('#dlgPaste');
+  if(!d){ d=document.createElement('dialog'); d.id='dlgPaste'; document.body.appendChild(d); }
+  d.innerHTML=`<form method="dialog" class="dlg"><h2>Wklej kopię portfela</h2>
+    <p class="small">Wklej tekst kopii (zaczyna się od <code>{"app":"RadMat</code>). Wczytanie zastąpi obecny portfel.</p>
+    <textarea id="pasteTxt" rows="7" style="width:100%;box-sizing:border-box;font:13px ui-monospace,monospace" placeholder='{"app":"RadMat Sygnały GPW – portfel", …}'></textarea>
+    <div class="inline" style="margin-top:10px"><button class="btn" type="button" id="pasteOk">Wczytaj</button><button class="btn" value="x">Anuluj</button></div></form>`;
+  $('#pasteOk').onclick=()=>{ if(pfImportText($('#pasteTxt').value)) d.close(); };
+  d.showModal();
 }
 /* skrót w szczegółach spółki */
 function pfDetailBox(t){
@@ -2897,6 +2934,9 @@ function openSettings(){
   <fieldset class="fset"><legend>Serwer danych</legend>
     <label>Adres (zostaw puste, aby używać domyślnego)<input type="text" id="feed" value="${esc(s.feed||'')}" placeholder="${esc(DEFAULT_FEED)}" autocomplete="off"></label>
     <p class="note" style="margin-top:0">Notowania pobiera automat na GitHubie (repozytorium wig20-dane) co 30 minut w trakcie sesji i po jej zamknięciu.</p>
+  </fieldset>
+  <fieldset class="fset"><legend>Aplikacja na Androida</legend>
+    <p class="note" style="margin-top:0">${IS_APK?`Korzystasz z aplikacji na Androida (wersja ${esc(APP_VERSION.split(' ')[0])}). Gdy pojawi się nowsza, zobaczysz informację na górze ekranu.`:'Tę samą aplikację możesz zainstalować na telefonie z Androidem.'} <a href="${APK_URL}" target="_blank" rel="noopener">Pobierz najnowszy plik APK</a></p>
   </fieldset>
   <fieldset class="fset"><legend>Pamięć</legend>
     <div class="inline"><button class="btn sm" type="button" id="btnClear">Usuń zapisane notowania</button><button class="btn sm" type="button" id="btnClearWatch">Wyczyść obserwowane (${state.watch.size})</button><span class="small">Wersja ${APP_VERSION}</span></div>
@@ -3481,6 +3521,8 @@ function renderHelp(){
   <p>W zakładce <b>Mój portfel</b> dodajesz spółki, które masz: wybierasz spółkę, wpisujesz liczbę akcji i datę zakupu – cenę zamknięcia z tego dnia aplikacja wpisze sama (możesz ją zmienić albo podać kwotę zakupu). Bez daty liczy od dzisiaj, po obecnym kursie. Aplikacja liczy wartość każdej pozycji i całego portfela, zysk lub stratę w złotych i procentach, dzisiejszą zmianę i udział każdej spółki w portfelu.</p>
   <p>Przy każdej spółce jest <b>wskazówka</b>: SPRZEDAJ (kurs spadł poniżej Twojego stopu albo system dał sygnał sprzedaży), ROZWAŻ SPRZEDAŻ (słaby trend), REALIZUJ ZYSK (kurs osiągnął cel), TRZYMAJ (trend wzrostowy) albo TRZYMAJ, OBSERWUJ (brak wyraźnego trendu). Stop i cel są liczone od Twojej ceny zakupu i zmienności kursu (ATR) dla wybranego horyzontu; stop podnosi się razem z kursem (stop kroczący).</p>
   <p>Przyciskiem <b>Dokup</b> dodajesz kolejne akcje (średnia cena przeliczy się sama), <b>Sprzedaj</b> zapisuje sprzedaż i zysk zrealizowany, <b>Edytuj</b> poprawia dane, <b>Usuń</b> kasuje pozycję. Portfel zapisuje się automatycznie po każdej zmianie i po ponownym otwarciu aplikacji jest na miejscu (zapamiętany jest też niedokończony formularz, otwarta zakładka i ustawienia listy). Aplikacja trzyma 15 ostatnich stanów portfela, więc możesz cofnąć zmianę. Dane są tylko w tej przeglądarce – zrób kopię do pliku, żeby ich nie stracić. Spółkę dodasz też z jej szczegółów przyciskiem „＋ Do portfela”.</p>
+  <h3>Aplikacja na telefon (Android)</h3>
+  <p>Aplikację można zainstalować na telefonie z Androidem z pliku APK (link jest w <b>Ustawieniach</b>). Działa tak samo jak ten plik i pobiera te same notowania. Portfel, obserwowane spółki i ustawienia są zapisane osobno w telefonie – żeby przenieść portfel z komputera, zapisz kopię do pliku i wczytaj ją w telefonie przyciskiem „Wczytaj kopię z pliku” (albo skopiuj tekst kopii i użyj „Wklej kopię”). Gdy pojawi się nowsza wersja aplikacji, na górze ekranu zobaczysz link do pobrania; instalacja nowej wersji zachowuje portfel. Przycisk „wstecz” w telefonie zamyka okna i szczegóły spółki.</p>
   <h3>Moment wejścia</h3>
   <p>Zakładka <b>Moment wejścia</b> pokazuje, kiedy kupić, żeby szansa na zysk była jak największa. Sprawdziłem na całej historii notowań (od 2017 r., kilkaset spółek z GPW i NewConnect) różne układy: wybicia szczytów, przecięcia średnich, Ichimoku, odbicia z dołka i kupno cofnięć. Najlepiej i najstabilniej – w każdym roku – działało <b>kupno chwilowego spadku w trendzie wzrostowym</b>: kurs nad średnią 200-sesyjną, średnia 50 nad 200, RSI(14) poniżej 35. Kupujesz zleceniem <b>z limitem ceny</b> o pół ATR poniżej zamknięcia (ważnym jedną sesję), od razu ustawiasz stop i sprzedajesz po odbiciu. Przy krótkim horyzoncie ok. 7 na 10 takich transakcji kończyło się zyskiem (średnio ok. +1,7% w 5 sesji), przy średnim ok. 2 na 3 (średnio ok. +2,4% w 14 sesji), przy długim nieco ponad połowa, ale z większymi zyskami. Dokładne, aktualne liczby, wyniki z każdego roku i ostatnie transakcje są w zakładce; robot przelicza je przy każdej aktualizacji. W szczegółach spółki karta <b>Moment wejścia</b> pokazuje bieżący stan i transakcje w tej spółce. Gwiazdka ☆ przy spółce sprawi, że dostaniesz powiadomienie, gdy pojawi się sygnał. Pamiętaj: to statystyka wielu transakcji – pojedyncza może skończyć się stratą, a przeszłość nie gwarantuje przyszłości.</p>
   <h3>Co się zmieniło w spółce</h3>
@@ -3573,7 +3615,15 @@ function bindGlobal(){
   $('#market').onclick=e=>{ if(e.target.closest('#mkW20')){ showW20List(); return; } if(e.target.closest('#mkAll')){ setTab('ix'); return; }
     const m=e.target.closest('[data-mkix]'); if(m){ showCompany(m.dataset.mkix); return; } showCompany(INDEX_DEF.t); }; $('#market').style.cursor='pointer';
   document.addEventListener('keydown',e=>{ if(e.key==='Escape' && state.detail && !document.querySelector('dialog[open]')) closeDetail(); });
-  document.addEventListener('backbutton',e=>{ if(state.detail){ e.preventDefault(); closeDetail(); } else if(navigator.app&&navigator.app.exitApp) navigator.app.exitApp(); },false);
+  document.addEventListener('deviceready',()=>{ applyTheme(); apkUpdCheck(); },false);
+  document.addEventListener('backbutton',e=>{
+    const dlg=document.querySelector('dialog[open]');
+    if(dlg){ dlg.close(); return; }
+    const nt=$$('#ntStack .nt'); if(nt.length){ nt.forEach(x=>x.remove()); return; }
+    if(state.detail){ closeDetail(); return; }
+    if(state.tab!=='sig'){ setTab('sig'); return; }
+    if(navigator.app&&navigator.app.exitApp) navigator.app.exitApp();
+  },false);
   let rt=null; window.addEventListener('resize',()=>{ clearTimeout(rt); rt=setTimeout(()=>{ if(state.detail) drawDetailChart(); if(state.tab==='pf') pfHistDraw(); $$('#list canvas.spark').forEach(cv=>{ const it=state.sum[cv.dataset.t]; if(it) drawSpark(cv,it.sp); }); },150); });
   if(window.matchMedia) matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{ if(state.settings.theme==='auto'){ applyTheme(); renderList(); if(state.detail) drawDetailChart(); } });
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) autoTick(); });

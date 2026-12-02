@@ -153,7 +153,8 @@ for (const u of uni.items) {
   } catch (e) { fails++; console.log('Błąd', u.t, e.message); }
 }
 items.sort((a, b) => a.t.localeCompare(b.t));
-const out = { ok: true, app: 'gpw-sygnaly', updated: uni.updated, mode: uni.mode, dv: (uni.fmt || 1) >= 2, count: items.length, items };
+const appv = ((html.match(/APP_VERSION = '([0-9.]+)/) || [])[1]) || null;   // wersja aplikacji – APK pokazuje, że jest nowsza
+const out = { ok: true, app: 'gpw-sygnaly', appv, updated: uni.updated, mode: uni.mode, dv: (uni.fmt || 1) >= 2, count: items.length, items };
 fs.writeFileSync(path.join(store, 'summary.json'), JSON.stringify(out));
 
 // statystyki metody „Moment wejścia” z całej historii (bt.json)

@@ -1,0 +1,75 @@
+name: Aplikacja na Androida (APK)
+
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'apk/**', '.github/workflows/apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # klucz podpisu jest w repozytorium celowo: dzięki temu każda nowa wersja instaluje się na telefonie
+      # jako aktualizacja poprzedniej (portfel i ustawienia zostają)
+      KS_PASS: RadMat-GPW-klucz-2026
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Cordova
+        run: npm install -g cordova@13
+      - name: Projekt
+        run: |
+          V=$(grep -oP "APP_VERSION = '\K[0-9]+\.[0-9]+" index.html)
+          CODE=$((100 + ${{ github.run_number }}))
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "BUILD=${{ github.run_number }}" >> "$GITHUB_ENV"
+          cordova create build pl.radmat.gpw "RadMat GPW"
+          cd build
+          sed -e "s/__VERSION__/$V.${{ github.run_number }}/" -e "s/__CODE__/$CODE/" ../apk/config.xml > config.xml
+          cp -r ../apk/res .
+          rm -rf www && mkdir www
+          sed '0,/<meta charset="utf-8">/s##&<script>window.RADMAT_APK=1</script><script src="cordova.js"></script>#' ../index.html > www/index.html
+          grep -c "RADMAT_APK=1" www/index.html
+          cordova platform add android@15.1.0
+      - name: Budowanie
+        working-directory: build
+        run: >
+          cordova build android --release --
+          --packageType=apk --keystore=../apk/radmat-gpw.p12 --keystoreType=pkcs12
+          --alias=radmat --storePassword="$KS_PASS" --password="$KS_PASS"
+      - name: Sprawdzenie
+        run: |
+          APK=$(ls build/platforms/android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" RadMat-GPW.apk
+          ls -la RadMat-GPW.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --verbose --print-certs RadMat-GPW.apk | head -12
+          "$BT/aapt2" dump badging RadMat-GPW.apk | grep -E "package:|sdkVersion|targetSdkVersion|application-label|application-icon-640|launchable" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RadMat-GPW-apk
+          path: RadMat-GPW.apk
+          retention-days: 30
+      - name: Plik do pobrania (wydanie „apk”)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          NOTES="Aplikacja RadMat · Sygnały GPW na Androida – wersja $V (kompilacja $BUILD). Pobierz plik RadMat-GPW.apk na telefonie i otwórz go, żeby zainstalować albo zaktualizować aplikację (portfel zostaje)."
+          gh release view apk >/dev/null 2>&1 || gh release create apk --target main --title "RadMat GPW – aplikacja na Androida" --notes "$NOTES"
+          gh release upload apk RadMat-GPW.apk --clobber
+          gh release edit apk --notes "$NOTES"
